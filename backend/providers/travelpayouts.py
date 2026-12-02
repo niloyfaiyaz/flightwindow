@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from datetime import date, timezone
 
 import httpx
@@ -43,9 +44,27 @@ class _WeekMatrixFare(BaseModel):
 
 
 def normalize_response(
-    payload: object, *, origin: str, destination: str, currency: str
+    payload: object, *, origin: str, destination: str, currency: str,
+    resolve_city: Callable[[str], str | None] | None = None,
 ) -> FareResponse:
-    """Whitelist provider fields; reject malformed results instead of inventing fares."""
+    """Whitelist provider fields; reject malformed results instead of inventing fares.
+
+    The provider reports metropolitan city codes for airport searches (JFK -> NYC).
+    Such rows are accepted only when resolve_city confirms that mapping, and the
+    response then names the city so the UI can disclose the wider scope.
+    """
+    cities: dict[str, str | None] = {}
+
+    def matches(requested: str, reported: str) -> bool:
+        if reported == requested:
+            return True
+        if resolve_city is None:
+            return False
+        if requested not in cities:
+            cities[requested] = resolve_city(requested)
+        return cities[requested] == reported
+
+    scope = {"origin": None, "destination": None}
     if not isinstance(payload, dict) or payload.get("success") is not True:
         raise ProviderError("Provider returned an unsuccessful response")
     rows = payload.get("data")
@@ -59,8 +78,12 @@ def normalize_response(
     try:
         for row in rows:
             fare = _WeekMatrixFare.model_validate(row)
-            if fare.origin != origin or fare.destination != destination:
+            if not matches(origin, fare.origin) or not matches(destination, fare.destination):
                 raise ValueError("Unexpected route")
+            if fare.origin != origin:
+                scope["origin"] = fare.origin
+            if fare.destination != destination:
+                scope["destination"] = fare.destination
             if fare.return_date < fare.depart_date:
                 raise ValueError("Invalid date order")
             fares.append(
@@ -78,13 +101,15 @@ def normalize_response(
         raise ProviderError("Provider returned malformed fares") from None
 
     return FareResponse(
-        origin=origin, destination=destination, currency=currency, fares=fares
+        origin=origin, destination=destination, currency=currency, fares=fares,
+        origin_city=scope["origin"], destination_city=scope["destination"],
     )
 
 
 def fetch_fares(
     *, token: str, origin: str, destination: str,
     depart_date: date, return_date: date, currency: str,
+    resolve_city: Callable[[str], str | None] | None = None,
 ) -> FareResponse:
     try:
         with httpx.Client(timeout=10.0, follow_redirects=False) as client:
@@ -111,5 +136,6 @@ def fetch_fares(
     except ValueError:
         raise ProviderError("Provider returned invalid JSON") from None
     return normalize_response(
-        payload, origin=origin, destination=destination, currency=currency
+        payload, origin=origin, destination=destination, currency=currency,
+        resolve_city=resolve_city,
     )

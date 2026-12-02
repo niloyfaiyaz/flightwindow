@@ -6,9 +6,12 @@ function formatPrice(price: number, currency: string): string {
     minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(price)
 }
 
-export function FareMatrix({ search, matrix, selected, onSelect }: {
+export function FareMatrix({ search, matrix, selected, onSelect, scope }: {
   search: SearchWindow; matrix: FareMatrixData; selected: MatrixCell | null; onSelect: (cell: MatrixCell) => void
+  scope?: { origin: string | null; destination: string | null }
 }) {
+  const widened = [scope?.origin && `${search.origin} → all ${scope.origin} airports`,
+    scope?.destination && `${search.destination} → all ${scope.destination} airports`].filter(Boolean)
   return <section className="panel results" aria-labelledby="results-title">
     <div className="section-heading"><div><p className="eyebrow">Your travel window</p>
       <h2 id="results-title">{search.origin} → {search.destination}</h2>
@@ -22,6 +25,8 @@ export function FareMatrix({ search, matrix, selected, onSelect }: {
     <p id="fare-disclosure" className="disclosure">Fares are observed/cached data and may have changed.
       {' '}“—” means no fare observation was returned, not necessarily that no flight exists.
       {' '}Each price is the lowest observation returned for that date pair.</p>
+    {widened.length > 0 && <p className="disclosure scope-disclosure">City-wide fares: the fare source priced {widened.join(' and ')}.
+      {' '}These observations may use a different airport in the same city. Detailed flight options still search the exact airports you entered.</p>}
     <p className="matrix-hint">Departure dates ↓ · Return dates → · Prices in {search.currency}. Scroll to explore all dates.</p>
     <div className="matrix-scroll" role="region" aria-label="Flexible-date fares, scrollable table" tabIndex={0} aria-describedby="fare-disclosure">
       <table>

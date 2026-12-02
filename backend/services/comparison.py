@@ -4,18 +4,20 @@ from decimal import Decimal
 from itertools import zip_longest
 
 from comparison_schemas import Candidate, Comparison, Difference
-from flight_schemas import FlightOffer
+from flight_schemas import FlightOffer, TripOffer, offer_journeys
+
+Offer = FlightOffer | TripOffer
 
 MAX_CANDIDATES = 5
 
 
-def total_duration(offer: FlightOffer) -> float | None:
-    values = [offer.outbound.duration_minutes, offer.inbound.duration_minutes]
+def total_duration(offer: Offer) -> float | None:
+    values = [journey.duration_minutes for journey in offer_journeys(offer)]
     return None if None in values else sum(values)
 
 
-def total_stops(offer: FlightOffer) -> int | None:
-    values = [offer.outbound.stops, offer.inbound.stops]
+def total_stops(offer: Offer) -> int | None:
+    values = [journey.stops for journey in offer_journeys(offer)]
     return None if None in values else sum(values)
 
 
@@ -24,14 +26,16 @@ def hours(minutes: float) -> str:
     return f'{rounded // 60}h {rounded % 60}m'
 
 
-def build_comparison(offers: list[FlightOffer]) -> Comparison:
+def build_comparison(offers: list[Offer], *, include_all: bool = False) -> Comparison:
+    """include_all: the traveler hand-picked these offers (shortlist), so every
+    distinct one becomes a candidate instead of only category winners."""
     # Stable input-independent ties; identical normalized itineraries and prices
     # are duplicates even if Duffel gave them different offer IDs/expiration times.
     unique = []
     seen_ids, seen_fingerprints = set(), set()
     for offer in sorted(offers, key=lambda item: item.id):
         fingerprint = (offer.currency, Decimal(offer.total_amount), offer.airline,
-                       offer.outbound.model_dump_json(), offer.inbound.model_dump_json(), offer.live_mode)
+                       tuple(journey.model_dump_json() for journey in offer_journeys(offer)), offer.live_mode)
         if offer.id in seen_ids or fingerprint in seen_fingerprints:
             continue
         seen_ids.add(offer.id)
@@ -66,14 +70,15 @@ def build_comparison(offers: list[FlightOffer]) -> Comparison:
             if ranked:
                 add(ranked[0])
     # When winners coincide, include inexpensive distinct alternatives to discuss.
-    target = min(3, len(unique))
+    target = min(MAX_CANDIDATES if include_all else 3, len(unique))
     for row in zip_longest(*(ranks[currency][0] for currency in currencies)):
         for offer in row:
             if offer is not None and len(selected) < target:
                 add(offer)
     candidates = [Candidate(offer_id=offer.id, label=f'Option {chr(65 + index)}', airline=offer.airline,
         currency=offer.currency, total_amount=offer.total_amount, total_duration_minutes=total_duration(offer),
-        total_stops=total_stops(offer), categories=labels[offer.id]) for index, offer in enumerate(selected)]
+        total_stops=total_stops(offer), categories=labels[offer.id],
+        travel_dates=[journey.departing_at[:10] for journey in offer_journeys(offer)]) for index, offer in enumerate(selected)]
     differences = []
     for a in candidates:
         for b in candidates:

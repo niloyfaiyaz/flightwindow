@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { suggestPlaces, type Place } from '../lib/placesApi'
 
-export function PlaceInput({ name, label, error, onChange }: {
-  name: string; label: string; error?: string; onChange: (code: string) => void
+export function PlaceInput({ name, label, error, value, onChange }: {
+  name: string; label: string; error?: string
+  /** Externally set code (presets, leg chaining). Typing is never overwritten by its own echo. */
+  value?: string; onChange: (code: string) => void
 }) {
-  const [text, setText] = useState('')
+  const [text, setText] = useState(value ?? '')
+  const emitted = useRef(value ?? '')
+  useEffect(() => {
+    if (value !== undefined && value !== emitted.current) { emitted.current = value; setText(value) }
+  }, [value])
+  function emit(code: string) { emitted.current = code; onChange(code) }
   const [query, setQuery] = useState('')
   const [places, setPlaces] = useState<Place[]>([])
   const [status, setStatus] = useState('')
@@ -32,7 +39,7 @@ export function PlaceInput({ name, label, error, onChange }: {
   function choose(place: Place) {
     request.current?.abort()
     setText(`${place.name} (${place.iata_code})`); setQuery(''); setOpen(false); setActive(-1)
-    onChange(place.iata_code)
+    emit(place.iata_code)
   }
   return <div className="field place-field" onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
@@ -46,7 +53,7 @@ export function PlaceInput({ name, label, error, onChange }: {
       onFocus={() => setOpen(true)} onChange={event => {
         request.current?.abort(); const value = event.target.value
         setText(/^[a-zA-Z]{3}$/.test(value) ? value.toUpperCase() : value); setQuery(value); setPlaces([]); setStatus(''); setActive(-1); setOpen(true)
-        onChange(value.trim().toUpperCase())
+        emit(value.trim().toUpperCase())
       }} onKeyDown={event => {
         if (event.key === 'Escape' && open) { event.stopPropagation(); event.preventDefault(); setOpen(false) }
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

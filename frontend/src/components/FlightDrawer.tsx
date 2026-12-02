@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { FlightResponse, Journey, MatrixCell, SearchWindow } from '../types'
+import type { FlightOffer, FlightResponse, MatrixCell, SearchWindow, TripOptions } from '../types'
 import { searchFlights } from '../lib/flightsApi'
-import { compareOffers, durationLabel, localTime, money } from '../lib/flights'
+import { compareOffers, durationLabel, money, optionsLabel } from '../lib/flights'
+import { OfferCard, type PinState } from './OfferCard'
 import { InsightPanel } from './InsightPanel'
 import { dateLabel } from '../lib/dates'
 
@@ -12,39 +13,12 @@ function subscribeToViewport(callback: () => void) {
   return () => media?.removeEventListener('change', callback)
 }
 
-function JourneySummary({ label, journey }: { label: string; journey: Journey }) {
-  return <div className="journey-summary"><h4>{label}</h4>
-    <p><strong>{journey.origin.iata_code} → {journey.destination.iata_code}</strong></p>
-    <p><time dateTime={journey.departing_at}>{localTime(journey.departing_at)}</time> →<br />
-      <time dateTime={journey.arriving_at}>{localTime(journey.arriving_at)}</time></p>
-    <p>{durationLabel(journey.duration_minutes)} · {journey.stops === null ? 'Stops not provided' : journey.stops === 0 ? 'Nonstop' : `${journey.stops} stop${journey.stops === 1 ? '' : 's'}`}</p>
-    <p className="muted">Operated by {[...new Set(journey.segments.map(segment => segment.operating_airline))].join(', ')}</p>
-  </div>
-}
-
-function JourneyDetails({ label, journey }: { label: string; journey: Journey }) {
-  return <section className="journey-details"><h4>{label} segments</h4>
-    {journey.segments.map((segment, index) => <div key={index} className="segment">
-      <p><strong>{segment.origin.iata_code} → {segment.destination.iata_code}</strong> · {segment.flight_number ?? 'Flight number not provided'}</p>
-      <p>{segment.marketing_airline} · Operated by {segment.operating_airline}</p>
-      <p>{segment.origin.name}: <time dateTime={segment.departing_at}>{localTime(segment.departing_at)}</time><br />
-        {segment.destination.name}: <time dateTime={segment.arriving_at}>{localTime(segment.arriving_at)}</time></p>
-      <p>{durationLabel(segment.duration_minutes)}</p>
-      {segment.passengers.length === 0 && <p>Cabin and baggage not provided.</p>}
-      {segment.passengers.map((passenger, passengerIndex) => <p key={passengerIndex}>
-        Passenger {passengerIndex + 1}: {passenger.cabin_class?.replaceAll('_', ' ') ?? 'Cabin not provided'}.
-        {' '}{passenger.baggages?.length ? passenger.baggages.map(bag => `${bag.quantity} ${bag.type.replaceAll('_', ' ')} bag(s)`).join(' · ') : 'Baggage allowance not provided.'}
-      </p>)}
-      {segment.stops.map((stop, stopIndex) => <p key={stopIndex}>Intermediate stop: {stop.airport.iata_code} · {durationLabel(stop.duration_minutes)}</p>)}
-      {journey.layovers[index] && <p className="layover">Connection: {journey.layovers[index].arrival_airport.iata_code}
-        {journey.layovers[index].arrival_airport.iata_code !== journey.layovers[index].departure_airport.iata_code
-          && ` → ${journey.layovers[index].departure_airport.iata_code} (airport change)`}
-        {' '}· {durationLabel(journey.layovers[index].duration_minutes)}</p>}
-    </div>)}
-  </section>
-}
-
-export function FlightDrawer({ search, cell, onClose }: { search: SearchWindow; cell: MatrixCell; onClose: () => void }) {
+const DEFAULT_OPTIONS: TripOptions = { adults: 1, cabinClass: 'economy', maxConnections: null }
+export function FlightDrawer({ search, cell, onClose, options = DEFAULT_OPTIONS, pinFor }: {
+  search: SearchWindow; cell: MatrixCell; onClose: () => void; options?: TripOptions
+  /** Shortlist control for an offer; omitted when shortlisting is unavailable. */
+  pinFor?: (offer: FlightOffer) => PinState
+}) {
   const mobile = useSyncExternalStore(subscribeToViewport,
     () => window.matchMedia?.(mobileQuery).matches ?? false, () => false)
   const [data, setData] = useState<FlightResponse | null>(null)
@@ -93,16 +67,17 @@ export function FlightDrawer({ search, cell, onClose }: { search: SearchWindow; 
     const controller = new AbortController()
     let active = true
     void searchFlights({ origin: search.origin, destination: search.destination,
-      departure_date: cell.departDate, return_date: cell.returnDate, cabin_class: 'economy', adults: 1 }, controller.signal)
+      departure_date: cell.departDate, return_date: cell.returnDate, cabin_class: options.cabinClass, adults: options.adults,
+      ...(options.maxConnections === null ? {} : { max_connections: options.maxConnections }) }, controller.signal)
       .then(result => { if (active) setData(result) })
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'Detailed flight search could not be completed. Please try again.') })
     return () => { active = false; controller.abort() }
-  }, [search.origin, search.destination, cell.departDate, cell.returnDate, attempt])
+  }, [search.origin, search.destination, cell.departDate, cell.returnDate, attempt, options.adults, options.cabinClass, options.maxConnections])
 
   const comparisons = compareOffers(data?.offers ?? [])
   const currencies = new Set(data?.offers.map(offer => offer.currency))
   return <aside ref={panel} className="flight-drawer" role="dialog" aria-modal={mobile} aria-labelledby="flight-drawer-title" aria-describedby="inventory-disclosure">
-    <header className="drawer-header"><div><p className="eyebrow">Selected dates · 1 adult · economy</p>
+    <header className="drawer-header"><div><p className="eyebrow">Selected dates · {optionsLabel(options)}</p>
       <h2 id="flight-drawer-title">{search.origin} → {search.destination}</h2>
       <p>{dateLabel(cell.departDate)} → {dateLabel(cell.returnDate)}</p></div>
       <button ref={close} className="drawer-close" aria-label="Close flight details" onClick={onClose}>×</button></header>
@@ -116,7 +91,7 @@ export function FlightDrawer({ search, cell, onClose }: { search: SearchWindow; 
       <p id="inventory-disclosure" className="inventory-disclosure">{data?.live_mode === true
         ? 'Live-mode offers returned by Duffel. Prices can expire or change. Booking is not available in FlightWindow.'
         : 'Test inventory — these itinerary offers are sandbox data and are not bookable.'}</p>
-      <p className="muted">All flight times are local to the airport shown. Prices are per round trip for 1 adult.</p>
+      <p className="muted">All flight times are local to the airport shown. Prices are per round trip for {options.adults === 1 ? '1 adult' : `${options.adults} adults in total`}.</p>
       {!data && !error && <div className="drawer-state" role="status"><span className="spinner" aria-hidden="true" />
         <p>Finding detailed itineraries for these exact dates…</p></div>}
       {error && <div className="drawer-state" role="alert"><p>{error}</p><button className="secondary" onClick={() => { setData(null); setError(''); setAttempt(value => value + 1) }}>Retry detailed search</button></div>}
@@ -132,19 +107,17 @@ export function FlightDrawer({ search, cell, onClose }: { search: SearchWindow; 
         <p className="muted">View all flight options here, or choose an option above to view its itinerary.</p>
       </section>}
       <div id="all-offers">
-      {comparisons.filter(({ offer }) => allOffers || offer.id === inspected).map(({ offer, cheapest, fastest, priceDifference, minutesFaster }) => <article className="offer-card" key={offer.id} id={`offer-${offer.id}`} tabIndex={-1}>
-        {data?.comparison?.candidates.find(candidate => candidate.offer_id === offer.id) && <p className="eyebrow">{data.comparison.candidates.find(candidate => candidate.offer_id === offer.id)?.label} · Selected for comparison</p>}
-        <div className="offer-heading"><h3>{offer.airline}</h3><strong>{money(offer.total_amount, offer.currency)}</strong></div>
-        <p className="muted">Duffel {offer.live_mode ? 'live-mode' : 'test'} offer · Round trip</p>
-        <div className="offer-labels">{cheapest && <span>CHEAPEST{currencies.size > 1 ? ` (${offer.currency})` : ''}</span>}{fastest && <span>FASTEST</span>}</div>
-        {!cheapest && <p className="comparison">+{money(priceDifference, offer.currency)} compared with cheapest in {offer.currency}
-          {minutesFaster !== null && minutesFaster !== 0 && ` · ${durationLabel(Math.abs(minutesFaster))} ${minutesFaster > 0 ? 'faster' : 'slower'} than cheapest`}</p>}
-        <div className="journey-pair"><JourneySummary label="Outbound" journey={offer.outbound} /><JourneySummary label="Return" journey={offer.inbound} /></div>
-        <details><summary>Segments, connections, cabin & baggage</summary>
-          <JourneyDetails label="Outbound" journey={offer.outbound} /><JourneyDetails label="Return" journey={offer.inbound} />
-          <p className="muted">{offer.expires_at ? `Offer expiration (UTC): ${new Date(offer.expires_at).toISOString().replace('T', ' ')}` : 'Offer expiration not provided.'}</p>
-        </details>
-      </article>)}
+      {comparisons.filter(({ offer }) => allOffers || offer.id === inspected).map(({ offer, cheapest, fastest, priceDifference, minutesFaster }) => {
+        const candidate = data?.comparison?.candidates.find(item => item.offer_id === offer.id)
+        return <OfferCard key={offer.id} id={offer.id} airline={offer.airline} totalAmount={offer.total_amount} currency={offer.currency}
+          liveMode={offer.live_mode} expiresAt={offer.expires_at} tripLabel="Round trip" pin={pinFor?.(offer)}
+          eyebrow={candidate ? `${candidate.label} · Selected for comparison` : undefined}
+          journeys={[{ label: 'Outbound', journey: offer.outbound }, { label: 'Return', journey: offer.inbound }]}>
+          <div className="offer-labels">{cheapest && <span>CHEAPEST{currencies.size > 1 ? ` (${offer.currency})` : ''}</span>}{fastest && <span>FASTEST</span>}</div>
+          {!cheapest && <p className="comparison">+{money(priceDifference, offer.currency)} compared with cheapest in {offer.currency}
+            {minutesFaster !== null && minutesFaster !== 0 && ` · ${durationLabel(Math.abs(minutesFaster))} ${minutesFaster > 0 ? 'faster' : 'slower'} than cheapest`}</p>}
+        </OfferCard>
+      })}
       </div>
     </div>
   </aside>

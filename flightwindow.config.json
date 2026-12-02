@@ -1,0 +1,44 @@
+{
+  "search": {
+    "currency": "USD",
+    "adults": 1,
+    "cabin_class": "economy",
+    "max_connections": null
+  },
+  "limits": {
+    "max_window_days": 14,
+    "max_multi_city_legs": 4,
+    "max_shortlist": 5,
+    "discovery_concurrency": 2
+  },
+  "cache": {
+    "fares_ttl_seconds": 900,
+    "offers_ttl_seconds": 300,
+    "comparison_ttl_seconds": 600,
+    "comparison_capacity": 64,
+    "shortlist_offer_ttl_seconds": 1800,
+    "shortlist_search_capacity": 20
+  },
+  "presets": [
+    {
+      "id": "long-weekend",
+      "name": "Long weekend, next month",
+      "depart_in_days": [28, 34],
+      "trip_length_days": [3, 4]
+    },
+    {
+      "id": "one-week",
+      "name": "One-week trip",
+      "depart_in_days": [21, 27],
+      "trip_length_days": [6, 9]
+    },
+    {
+      "id": "nonstop-business",
+      "name": "Nonstop business trip",
+      "depart_in_days": [7, 13],
+      "trip_length_days": [2, 4],
+      "cabin_class": "business",
+      "max_connections": 0
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { API_BASE } from './apiBase'
 import type { FlightResponse, FlightSearch } from '../types'
 import { isComparison } from './insightsApi'
 
@@ -20,7 +21,7 @@ function segment(value: unknown): boolean {
     && array(value.passengers, passenger => record(passenger) && optionalText(passenger.cabin_class)
       && (passenger.baggages === null || array(passenger.baggages, bag => record(bag) && text(bag.type) && count(bag.quantity))))
 }
-function journey(value: unknown): boolean {
+export function isJourney(value: unknown): boolean {
   return record(value) && airport(value.origin) && airport(value.destination)
     && timestamp(value.departing_at) && timestamp(value.arriving_at) && minutes(value.duration_minutes) && (value.stops === null || count(value.stops))
     && Array.isArray(value.segments) && value.segments.length > 0 && value.segments.every(segment)
@@ -36,7 +37,7 @@ export function isFlightResponse(value: unknown): value is FlightResponse {
     && typeof offer.total_amount === 'string' && /^\d+(\.\d+)?$/.test(offer.total_amount)
     && Number.isFinite(Number(offer.total_amount))
     && typeof offer.currency === 'string' && /^[A-Z]{3}$/.test(offer.currency)
-    && offer.live_mode === value.live_mode && journey(offer.outbound) && journey(offer.inbound)
+    && offer.live_mode === value.live_mode && isJourney(offer.outbound) && isJourney(offer.inbound)
     && (offer.expires_at === null || timestamp(offer.expires_at)))
 }
 
@@ -44,7 +45,7 @@ export async function searchFlights(input: FlightSearch, signal: AbortSignal): P
   const timeout = AbortSignal.timeout(45_000)
   let response: Response
   try {
-    response = await fetch('http://127.0.0.1:8000/api/flights', {
+    response = await fetch(`${API_BASE}/api/flights`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
       signal: AbortSignal.any([signal, timeout]),
     })

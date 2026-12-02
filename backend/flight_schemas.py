@@ -12,6 +12,7 @@ class FlightSearch(BaseModel):
     return_date: date
     cabin_class: Literal["economy", "premium_economy", "business", "first"] = "economy"
     adults: int = Field(default=1, strict=True, ge=1, le=9)
+    max_connections: int | None = Field(default=None, strict=True, ge=0, le=2)
 
     @field_validator("origin", "destination", mode="before")
     @classmethod
@@ -92,3 +93,57 @@ class FlightOffer(BaseModel):
 class FlightResponse(BaseModel):
     live_mode: bool
     offers: list[FlightOffer]
+
+
+class MultiCityLeg(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    origin: str = Field(pattern=r"^[A-Z]{3}$")
+    destination: str = Field(pattern=r"^[A-Z]{3}$")
+    departure_date: date
+
+    @field_validator("origin", "destination", mode="before")
+    @classmethod
+    def normalize_code(cls, value):
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def distinct(self):
+        if self.origin == self.destination:
+            raise ValueError("Each leg needs different origin and destination")
+        return self
+
+
+class MultiCitySearch(BaseModel):
+    """Two or more one-way legs priced together as one Duffel offer request."""
+    model_config = ConfigDict(extra="forbid")
+    legs: list[MultiCityLeg] = Field(min_length=2, max_length=6)
+    cabin_class: Literal["economy", "premium_economy", "business", "first"] = "economy"
+    adults: int = Field(default=1, strict=True, ge=1, le=9)
+    max_connections: int | None = Field(default=None, strict=True, ge=0, le=2)
+
+    @model_validator(mode="after")
+    def chronological(self):
+        for previous, following in zip(self.legs, self.legs[1:]):
+            if following.departure_date < previous.departure_date:
+                raise ValueError("Legs must be in date order")
+        return self
+
+
+class TripOffer(BaseModel):
+    """A multi-city offer: one journey per requested leg."""
+    id: str
+    total_amount: str
+    currency: str
+    airline: str
+    journeys: list[Journey]
+    expires_at: str | None
+    live_mode: bool
+
+
+class MultiCityResponse(BaseModel):
+    live_mode: bool
+    offers: list[TripOffer]
+
+
+def offer_journeys(offer: "FlightOffer | TripOffer") -> list[Journey]:
+    return offer.journeys if isinstance(offer, TripOffer) else [offer.outbound, offer.inbound]

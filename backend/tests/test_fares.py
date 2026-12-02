@@ -28,6 +28,8 @@ def test_normalization(provider_row):
             "observed_at": "2026-09-23T14:43:22Z",
             "provider": "Test seller",
         }],
+        "origin_city": None,
+        "destination_city": None,
     }
 
 
@@ -107,7 +109,7 @@ def test_empty_fares(provider_http, data):
     with TestClient(app) as client:
         response = client.get("/api/fares", params=PARAMS)
     assert response.status_code == 200
-    assert response.json() == {**CONTEXT, "fares": []}
+    assert response.json() == {**CONTEXT, "fares": [], "origin_city": None, "destination_city": None}
 
 
 def test_explicit_currency(provider_http):
@@ -193,3 +195,55 @@ def test_invalid_query_does_not_call_provider(overrides):
 def test_required_query_parameters():
     with TestClient(app) as client:
         assert client.get("/api/fares").status_code == 422
+
+
+# ---- airport searches answered with metropolitan city codes (JFK -> NYC) ----
+
+def city_handler(provider_row, cities, lookups):
+    def respond(request):
+        if request.url.host == "api.duffel.com":
+            code = request.url.params["query"]
+            lookups.append(code)
+            if code not in cities:
+                return httpx.Response(503)
+            rows = [{"type": "airport", "iata_code": code, "iata_city_code": cities[code], "name": "x"}] if cities[code] else []
+            return httpx.Response(200, json={"data": rows})
+        return httpx.Response(200, json={"success": True, "data": [{**provider_row, "origin": "SFO", "destination": "LON"}]})
+    return respond
+
+
+def test_city_code_rows_are_accepted_and_disclosed(provider_http, provider_row):
+    lookups = []
+    provider_http(city_handler(provider_row, {"LHR": "LON"}, lookups))
+    with TestClient(app) as client:
+        response = client.get("/api/fares", params={**PARAMS, "destination": "LHR"})
+        client.get("/api/fares", params={**PARAMS, "destination": "LHR", "depart_date": "2026-10-15"})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["destination"] == "LHR" and body["destination_city"] == "LON" and body["origin_city"] is None
+    assert body["fares"][0]["price"] == 693
+    assert lookups == ["LHR"]  # resolved once, then cached
+
+
+@pytest.mark.parametrize("cities", [{"LHR": "PAR"}, {"LHR": None}, {}])
+def test_unconfirmed_city_codes_are_still_rejected(provider_http, provider_row, cities):
+    # Wrong city, airport without a city, or lookup failure: fail closed as before.
+    provider_http(city_handler(provider_row, cities, []))
+    with TestClient(app) as client:
+        assert client.get("/api/fares", params={**PARAMS, "destination": "LHR"}).status_code == 502
+
+
+def test_city_lookup_failure_is_not_cached(provider_http, provider_row):
+    lookups = []
+    cities = {}
+    provider_http(city_handler(provider_row, cities, lookups))
+    with TestClient(app) as client:
+        assert client.get("/api/fares", params={**PARAMS, "destination": "LHR"}).status_code == 502
+        cities["LHR"] = "LON"
+        assert client.get("/api/fares", params={**PARAMS, "destination": "LHR"}).status_code == 200
+    assert lookups == ["LHR", "LHR"]
+
+
+def test_normalization_without_resolver_keeps_strict_route(provider_row):
+    with pytest.raises(ProviderError):
+        normalize_response({"success": True, "data": [{**provider_row, "destination": "XSP"}]}, **CONTEXT)

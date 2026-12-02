@@ -6,6 +6,9 @@ export interface Fare {
   duration_minutes: number | null
   observed_at: string
   provider: string | null
+  /** Set (frontend-side) when the provider priced the whole metro city, e.g. NYC for a JFK search. */
+  origin_city?: string | null
+  destination_city?: string | null
 }
 
 export interface FareResponse {
@@ -13,6 +16,8 @@ export interface FareResponse {
   destination: string
   currency: string
   fares: Fare[]
+  origin_city?: string | null
+  destination_city?: string | null
 }
 
 export interface SearchWindow {
@@ -67,15 +72,44 @@ export interface FlightOffer {
   outbound: Journey; inbound: Journey; expires_at: string | null; live_mode: boolean
 }
 export interface FlightResponse { live_mode: boolean; offers: FlightOffer[]; comparison_id?: string; comparison?: Comparison }
+export type CabinClass = 'economy' | 'premium_economy' | 'business' | 'first'
 export interface FlightSearch {
   origin: string; destination: string; departure_date: string; return_date: string
-  cabin_class: 'economy'; adults: 1
+  cabin_class: CabinClass; adults: number; max_connections?: number
+}
+export interface TripOptions { adults: number; cabinClass: CabinClass; maxConnections: number | null }
+
+export interface MultiCityLeg { origin: string; destination: string; departure_date: string }
+export interface MultiCitySearch { legs: MultiCityLeg[]; cabin_class: CabinClass; adults: number; max_connections?: number }
+export interface TripOffer {
+  id: string; total_amount: string; currency: string; airline: string
+  journeys: Journey[]; expires_at: string | null; live_mode: boolean
+}
+export interface MultiCityResponse { live_mode: boolean; offers: TripOffer[]; comparison_id: string; comparison: Comparison }
+
+/** A pinned offer. routeKey keeps one shortlist to one trip shape. */
+export interface ShortlistItem {
+  id: string; routeKey: string; label: string; airline: string
+  totalAmount: string; currency: string; travelDates: string[]
+}
+export interface ShortlistResult { comparison_id: string; comparison: Comparison; live_mode: boolean }
+
+export interface Preset {
+  id: string; name: string; origin: string | null; destination: string | null
+  depart_in_days: [number, number]; trip_length_days: [number, number]
+  currency: string | null; adults: number | null; cabin_class: CabinClass | null; max_connections: number | null
+}
+export interface AppConfig {
+  search: { currency: string; adults: number; cabin_class: CabinClass; max_connections: number | null }
+  limits: { max_window_days: number; max_multi_city_legs: number; max_shortlist: number; discovery_concurrency: number }
+  presets: Preset[]
 }
 
 export type TravelPreference = 'lowest_price' | 'shortest_time' | 'fewest_stops' | 'balanced'
 export interface Candidate {
   offer_id: string; label: string; airline: string; currency: string; total_amount: string
   total_duration_minutes: number | null; total_stops: number | null; categories: string[]
+  travel_dates?: string[]
 }
 export interface Difference {
   id: string; offer_id: string; relative_to_id: string; currency: string | null

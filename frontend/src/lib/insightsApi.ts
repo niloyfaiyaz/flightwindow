@@ -1,3 +1,4 @@
+import { API_BASE } from './apiBase'
 import type { Comparison, InsightResponse, TravelPreference } from '../types'
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown): value is string => typeof value === 'string'
@@ -24,7 +25,7 @@ export async function requestInsight(comparisonId: string, preference: TravelPre
   comparison: Comparison, signal: AbortSignal): Promise<InsightResponse> {
   let response: Response
   try {
-    response = await fetch('http://127.0.0.1:8000/api/insights', {
+    response = await fetch(`${API_BASE}/api/insights`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ comparison_id: comparisonId, preference, preference_text: preferenceText }),
       signal: AbortSignal.any([signal, AbortSignal.timeout(40_000)]),
