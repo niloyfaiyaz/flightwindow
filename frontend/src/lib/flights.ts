@@ -1,4 +1,4 @@
-import type { FlightOffer } from '../types'
+import type { FlightOffer, TripOptions } from '../types'
 
 export function totalDuration(offer: FlightOffer): number | null {
   const a = offer.outbound.duration_minutes, b = offer.inbound.duration_minutes
@@ -40,4 +40,9 @@ export function durationLabel(minutes: number | null): string {
 // the browser's time zone by formatting through Date.toLocaleString().
 export function localTime(value: string): string {
   return `${value.slice(0, 10)} · ${value.slice(11, 16)}`
+}
+
+export function optionsLabel(options: TripOptions): string {
+  return `${options.adults} adult${options.adults === 1 ? '' : 's'} · ${options.cabinClass.replaceAll('_', ' ')}`
+    + (options.maxConnections === null ? '' : options.maxConnections === 0 ? ' · nonstop only' : ` · max ${options.maxConnections} stop${options.maxConnections === 1 ? '' : 's'}`)
 }

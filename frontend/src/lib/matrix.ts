@@ -36,3 +36,9 @@ export function buildMatrix(search: SearchWindow, fares: Fare[]): FareMatrixData
   }))
   return { departures, returns, rows, populatedCount, validCount, lowestPrice }
 }
+
+/** City codes the provider priced instead of the searched airports, if any. */
+export function fareScope(fares: Fare[]): { origin: string | null; destination: string | null } {
+  return { origin: fares.find(fare => fare.origin_city)?.origin_city ?? null,
+    destination: fares.find(fare => fare.destination_city)?.destination_city ?? null }
+}

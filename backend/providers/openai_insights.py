@@ -27,6 +27,8 @@ Explain the trade-offs qualitatively according to the structured preference and 
 schedules and airline names OUT of generated prose: the UI displays the exact deterministic facts alongside your text.
 Do not assert that a free-text budget or time threshold is satisfied; the user can inspect the supplied differences.
 Each point must cite a supplied candidate_id and one or more difference_ids whose offer_id matches that candidate.
+route.kind tells you the trip shape: round_trip, multi_city (several one-way legs) or shortlist (options the traveler
+pinned, possibly on different travel_dates). For shortlists, different dates are a trade-off to describe qualitatively.
 Acknowledge missing information, and if currencies differ say that their prices cannot be compared across currencies.
 When live_mode is false, explicitly mention sandbox/test inventory and that it is not bookable. Echo test_inventory accurately.
 Write only the requested JSON with a short summary, brief points, and limitations. Do not provide reasoning traces.

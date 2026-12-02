@@ -1,7 +1,8 @@
+import { API_BASE } from './apiBase'
 export type Place = { iata_code: string; name: string; city_name: string | null; type: 'airport' | 'city' }
 export async function suggestPlaces(query: string, signal: AbortSignal): Promise<Place[]> {
   try {
-    const response = await fetch(`http://127.0.0.1:8000/api/places?${new URLSearchParams({ query })}`, {
+    const response = await fetch(`${API_BASE}/api/places?${new URLSearchParams({ query })}`, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
     })
     if (!response.ok) throw new Error()

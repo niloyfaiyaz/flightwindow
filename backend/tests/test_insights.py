@@ -59,7 +59,7 @@ def test_mocked_responses_api_and_grounding_payload(provider_http, context):
         assert 'baggages' not in json.dumps(facts)
         assert 'test-only-openai-placeholder' not in json.dumps(facts)
         assert 'comparison_id' not in facts
-        assert all(set(item) == {'offer_id','label','airline','currency','total_amount','total_duration_minutes','total_stops','categories'} for item in facts['candidates'])
+        assert all(set(item) == {'offer_id','label','airline','currency','total_amount','total_duration_minutes','total_stops','categories','travel_dates'} for item in facts['candidates'])
         return httpx.Response(200, json=envelope(model_output(snapshot)))
     provider_http(respond)
     with TestClient(main.app) as client:

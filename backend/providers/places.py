@@ -50,3 +50,35 @@ def suggest_places(token: str, query: str) -> PlaceResponse:
     except (httpx.HTTPError, ValueError):
         raise DuffelError('Place provider unavailable') from None
     return normalize_places(payload)
+
+
+class _CityRow(BaseModel):
+    type: str
+    iata_code: str
+    iata_city_code: str | None = Field(default=None, pattern=r'^[A-Z]{3}$')
+
+
+def city_code(token: str, airport: str) -> str | None:
+    """The metropolitan city code for an airport (JFK -> NYC), or None if it has none.
+
+    Raises DuffelError when the lookup itself fails, so callers don't cache it."""
+    try:
+        with httpx.Client(timeout=10.0, follow_redirects=False) as client:
+            response = client.get('https://api.duffel.com/places/suggestions',
+                params={'query': airport}, headers={'Authorization': f'Bearer {token}',
+                'Duffel-Version': 'v2', 'Accept': 'application/json'})
+            response.raise_for_status()
+            payload = response.json()
+        rows = payload['data'] if isinstance(payload, dict) and isinstance(payload.get('data'), list) else None
+        if rows is None:
+            raise ValueError
+    except (httpx.HTTPError, ValueError):
+        raise DuffelError('City lookup unavailable') from None
+    for row in rows:
+        try:
+            place = _CityRow.model_validate(row)
+        except ValidationError:
+            continue
+        if place.type == 'airport' and place.iata_code == airport:
+            return place.iata_city_code if place.iata_city_code != airport else None
+    return None

@@ -15,6 +15,9 @@ Conventional flight search usually starts with one exact departure and return da
 - **Compare promising options:** view a small, deterministic selection with factual Cheapest, Fastest, and Fewest stops labels and price/time/stop differences.
 - **Understand trade-offs:** optionally request an AI interpretation based on a selected preference and the calculated comparison.
 - **Inspect all options:** expand the full returned offer set, which is collapsed by default.
+- **Shortlist across dates:** pin up to five options from different date pairs (or one multi-city search) and compare them together, with the same factual labels and optional AI explanation.
+- **Plan multi-city trips:** price 2–4 one-way legs as one itinerary; each new leg starts where the previous one ended.
+- **Reuse searches:** apply shared presets from the config file (relative to today) or save your own in the browser; set adults, cabin and maximum stops for detailed offers.
 
 Detailed flight offers currently use Duffel sandbox/test inventory and are **not bookable**. Cached discovery prices and sandbox offer prices are separate data sources and are not expected to match.
 
@@ -93,6 +96,10 @@ Leave `OPENAI_API_KEY` empty to use discovery, itineraries, and deterministic co
 
 `.env` is gitignored. Never commit credentials or put them in frontend code or `VITE_` variables.
 
+### Application config
+
+Non-secret settings live in [`flightwindow.config.json`](flightwindow.config.json): default currency/adults/cabin/stops, window and shortlist limits, discovery concurrency, cache lifetimes and shared presets. Set `FLIGHTWINDOW_CONFIG` to use another file. The backend validates it at startup and refuses to start on an invalid file; the browser receives only the public part from `GET /api/config`. Secrets never go in this file.
+
 ### Backend
 
 From the repository root:
@@ -150,6 +157,8 @@ The suites cover provider normalization and failures, deterministic comparison a
 - Week-matrix planning assumes an anchor covers two days before through four days after. This assumption is isolated in `frontend/src/lib/discovery.ts`; sparse data cannot establish complete date coverage.
 - Duffel details currently use sandbox/test inventory and are not bookable. The UI requests one adult in economy; there are no end-to-end cabin or stops filters.
 - Comparisons describe returned offers, not the entire market. Missing facts remain unknown, currencies are not converted, and candidate selection is capped at five.
+- Shortlists hold one route at a time and reference offers kept in server memory for about 30 minutes (configurable); after a restart, reopen dates and pin again. Multi-city legs use single dates, not windows, and have no cached-fare matrix.
+- Travelpayouts may answer airport-code searches with city-wide prices (e.g. JFK → NYC). These are accepted only when Duffel Places confirms the airport belongs to that city, and the matrix then says the fares may use another airport in the city. Detailed offers still search the exact airports. If the city lookup fails, the search fails rather than showing unconfirmed fares.
 - Comparison snapshots are process-local and in memory, expire after ten minutes, and may be evicted earlier from the 64-entry store. Restarts clear them. The current design assumes a single backend worker; expired comparisons can be refreshed from the UI.
 - AI interpretation is optional and may fail validation or be unavailable. Grounding checks do not guarantee that every qualitative statement is correct.
 - All offers remain accessible, but expanding hundreds of itinerary cards can be expensive to render.

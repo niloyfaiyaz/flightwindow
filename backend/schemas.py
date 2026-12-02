@@ -18,3 +18,7 @@ class FareResponse(BaseModel):
     destination: str
     currency: str
     fares: list[Fare]
+    # Set when the provider answered an airport search with its metropolitan city
+    # code (e.g. JFK -> NYC): those fares may use any airport in that city.
+    origin_city: str | None = None
+    destination_city: str | None = None

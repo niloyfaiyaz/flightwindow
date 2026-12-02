@@ -25,6 +25,15 @@ def provider_http(monkeypatch, tmp_path):
         )
 
     monkeypatch.setattr(travelpayouts.httpx, "Client", client)
+    # Deterministic config independent of the repository's config file. Response
+    # caches are off by default so each test sees its own mocked provider reply;
+    # cache tests opt in explicitly.
+    import app_config
+    import main
+    monkeypatch.setattr(app_config, "_current", app_config.AppConfig(
+        cache=app_config.Cache(fares_ttl_seconds=0, offers_ttl_seconds=0)))
+    for cache in (main.fare_cache, main.offer_cache, main.shortlist_offers, main.city_cache):
+        cache.clear()
     # Never read the developer's real .env, including missing-token tests.
     monkeypatch.setattr(config, "ENV_FILE", tmp_path / ".env")
     monkeypatch.setenv("TRAVELPAYOUTS_TOKEN", "test-only-placeholder")

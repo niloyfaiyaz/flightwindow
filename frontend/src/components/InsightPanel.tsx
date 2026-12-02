@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Comparison, Difference, InsightResponse, TravelPreference } from '../types'
 import { durationLabel, money } from '../lib/flights'
 import { requestInsight } from '../lib/insightsApi'
+import { dateLabel } from '../lib/dates'
 
 const preferences: { value: TravelPreference; label: string }[] = [
   { value: 'lowest_price', label: 'Lowest price' }, { value: 'shortest_time', label: 'Shortest travel time' },
@@ -58,7 +59,8 @@ function InsightContent({ comparison, comparisonId, onInspect, onRefresh }: Insi
       <h3>Options worth comparing</h3><p className="muted">Comparison calculated from returned flight offers.</p>
       {comparison.candidates.map(candidate => <div className="candidate-summary" key={candidate.offer_id}>
         <a href={`#offer-${candidate.offer_id}`} onClick={() => onInspect?.(candidate.offer_id)}>View itinerary · {candidate.label} · {candidate.airline}</a>
-        <p><strong>{money(candidate.total_amount, candidate.currency)}</strong> round trip · {durationLabel(candidate.total_duration_minutes)} total
+        {candidate.travel_dates && candidate.travel_dates.length > 0 && <p className="muted">Travel dates: {candidate.travel_dates.map(dateLabel).join(' → ')}</p>}
+        <p><strong>{money(candidate.total_amount, candidate.currency)}</strong> total · {durationLabel(candidate.total_duration_minutes)} travel time
           {' '}· {candidate.total_stops === null ? 'Stops unknown' : `${candidate.total_stops} total stops`}</p>
         {candidate.categories.length > 0 && <p className="muted">{candidate.categories.map(category => ({ cheapest: 'Cheapest', fastest: 'Fastest', fewest_stops: 'Fewest stops' }[category] ?? category.replaceAll('_', ' '))).join(' · ')} (within {candidate.currency})</p>}
       </div>)}

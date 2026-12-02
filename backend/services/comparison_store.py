@@ -24,9 +24,10 @@ class ComparisonStore:
         self.entries = OrderedDict()
         self.lock = Lock()
 
-    def put(self, search: FlightSearch, live_mode: bool, comparison: Comparison) -> str:
-        snapshot = Snapshot(RouteContext(**search.model_dump(include={'origin', 'destination', 'departure_date', 'return_date'})),
-                            live_mode, comparison.model_copy(deep=True))
+    def put(self, search: FlightSearch | RouteContext, live_mode: bool, comparison: Comparison) -> str:
+        route = search.model_copy(deep=True) if isinstance(search, RouteContext) else RouteContext(
+            **search.model_dump(include={'origin', 'destination', 'departure_date', 'return_date'}))
+        snapshot = Snapshot(route, live_mode, comparison.model_copy(deep=True))
         with self.lock:
             now = self.clock()
             self._expire(now)
@@ -51,4 +52,10 @@ class ComparisonStore:
             return Snapshot(value.route.model_copy(deep=True), value.live_mode, value.comparison.model_copy(deep=True))
 
 
-comparison_store = ComparisonStore()
+def _configured_store() -> ComparisonStore:
+    from app_config import get_app_config
+    cache = get_app_config().cache
+    return ComparisonStore(ttl_seconds=cache.comparison_ttl_seconds, capacity=cache.comparison_capacity)
+
+
+comparison_store = _configured_store()

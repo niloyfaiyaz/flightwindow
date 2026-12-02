@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from flight_schemas import FlightResponse
+from flight_schemas import FlightResponse, MultiCityResponse
 
 Preference = Literal['lowest_price', 'shortest_time', 'fewest_stops', 'balanced']
 
@@ -18,6 +18,8 @@ class Candidate(BaseModel):
     total_duration_minutes: float | None
     total_stops: int | None
     categories: list[str]
+    # Local departure date of each journey; lets shortlists span date pairs.
+    travel_dates: list[str] = Field(default_factory=list)
 
 
 class Difference(BaseModel):
@@ -44,6 +46,29 @@ class Comparison(BaseModel):
 class ComparedFlightResponse(FlightResponse):
     comparison_id: str
     comparison: Comparison
+
+
+class ComparedMultiCityResponse(MultiCityResponse):
+    comparison_id: str
+    comparison: Comparison
+
+
+class ShortlistRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    offer_ids: list[str] = Field(min_length=2, max_length=5)
+
+    @field_validator('offer_ids')
+    @classmethod
+    def distinct(cls, value):
+        if len(set(value)) != len(value) or any(not item or len(item) > 100 for item in value):
+            raise ValueError('Offer IDs must be distinct and non-empty')
+        return value
+
+
+class ShortlistResponse(BaseModel):
+    comparison_id: str
+    comparison: Comparison
+    live_mode: bool
 
 
 class InsightRequest(BaseModel):
@@ -79,8 +104,17 @@ class InsightResponse(BaseModel):
     insight: Insight
 
 
-class RouteContext(BaseModel):
+class LegContext(BaseModel):
     origin: str
     destination: str
     departure_date: date
-    return_date: date
+
+
+class RouteContext(BaseModel):
+    kind: Literal['round_trip', 'multi_city', 'shortlist'] = 'round_trip'
+    origin: str
+    destination: str
+    # Absent for shortlists, whose candidates carry their own travel_dates.
+    departure_date: date | None = None
+    return_date: date | None = None
+    legs: list[LegContext] = Field(default_factory=list)

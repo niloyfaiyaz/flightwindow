@@ -6,7 +6,7 @@ export function normalizeSearch(value: SearchWindow): SearchWindow {
     destination: value.destination.trim().toUpperCase(), currency: value.currency.trim().toUpperCase() }
 }
 
-export function validateSearch(value: SearchWindow): FormErrors {
+export function validateSearch(value: SearchWindow, maxDays = 14): FormErrors {
   const input = normalizeSearch(value)
   const errors: FormErrors = {}
   for (const field of ['origin', 'destination'] as const) {
@@ -21,8 +21,8 @@ export function validateSearch(value: SearchWindow): FormErrors {
   for (const [start, end] of [['departStart', 'departEnd'], ['returnStart', 'returnEnd']] as const) {
     if (!errors[start] && !errors[end]) {
       if (input[start] > input[end]) errors[end] = 'The latest date must be on or after the earliest date.'
-      else if ((Date.parse(input[end]) - Date.parse(input[start])) / 86_400_000 >= 14) {
-        errors[end] = 'Choose at most 14 dates, including the first and last day.'
+      else if ((Date.parse(input[end]) - Date.parse(input[start])) / 86_400_000 >= maxDays) {
+        errors[end] = `Choose at most ${maxDays} dates, including the first and last day.`
       }
     }
   }

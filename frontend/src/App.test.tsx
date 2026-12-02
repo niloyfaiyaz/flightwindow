@@ -5,14 +5,19 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from './App'
 import { checkHealth, discoverFares } from './lib/api'
 import { searchFlights } from './lib/flightsApi'
+import { DEFAULT_CONFIG, fetchConfig } from './lib/configApi'
 import type { Fare } from './types'
 
 vi.mock('./lib/placesApi', () => ({ suggestPlaces: vi.fn().mockResolvedValue([]) }))
 vi.mock('./lib/flightsApi', () => ({ searchFlights: vi.fn() }))
 vi.mock('./lib/api', () => ({ checkHealth: vi.fn(), discoverFares: vi.fn() }))
+vi.mock('./lib/configApi', async importOriginal => {
+  const original = await importOriginal<typeof import('./lib/configApi')>()
+  return { ...original, fetchConfig: vi.fn().mockResolvedValue(original.DEFAULT_CONFIG) }
+})
 const fare: Fare = { depart_date: '2026-10-14', return_date: '2026-10-22', price: 693,
   stops: 0, duration_minutes: 1945, observed_at: '2026-09-23T14:43:22Z', provider: 'Test seller' }
-beforeEach(() => { vi.resetAllMocks(); vi.mocked(checkHealth).mockResolvedValue(true); vi.mocked(searchFlights).mockResolvedValue({ live_mode: false, offers: [] }) })
+beforeEach(() => { vi.resetAllMocks(); vi.mocked(fetchConfig).mockResolvedValue(DEFAULT_CONFIG); vi.mocked(checkHealth).mockResolvedValue(true); vi.mocked(searchFlights).mockResolvedValue({ live_mode: false, offers: [] }) })
 afterEach(cleanup)
 function fill() {
   for (const [label, value] of Object.entries({ Origin: 'sfo', Destination: 'sin',
@@ -99,5 +104,13 @@ it('uses a currency selector and retains direct IATA fallback with no suggestion
   fireEvent.change(currency, { target: { value: 'EUR' } })
   fireEvent.click(screen.getByRole('button', { name: 'Search' }))
   await screen.findByText(/No fare observations returned/)
-  expect(discoverFares).toHaveBeenCalledWith(expect.objectContaining({ origin: 'SFO', destination: 'SIN', currency: 'EUR' }), expect.any(AbortSignal))
+  expect(discoverFares).toHaveBeenCalledWith(expect.objectContaining({ origin: 'SFO', destination: 'SIN', currency: 'EUR' }), expect.any(AbortSignal), 2)
+})
+
+it('discloses city-wide fares when the provider priced a metro city', async () => {
+  vi.mocked(discoverFares).mockResolvedValue([{ ...fare, destination_city: 'XSP' }])
+  render(<App />); fill()
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+  expect(await screen.findByText(/City-wide fares: the fare source priced SIN → all XSP airports/)).toBeInTheDocument()
+  expect(screen.getByText(/Detailed flight options still search the exact airports/)).toBeInTheDocument()
 })
